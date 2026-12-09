@@ -1,0 +1,11 @@
+{
+  "scenario": "synthetic-wet-slope",
+  "source": "synthetic example values; no field measurements",
+  "factors": {
+    "deformation": 0.45,
+    "soil_moisture": 0.70,
+    "slope": 0.52,
+    "rainfall": 0.60,
+    "vegetation_change": 0.35
+  }
+}
