@@ -19,6 +19,16 @@ The presentation describes the intended hybrid satellite + IoT design, including
 
 There is no firmware, hardware integration, satellite processing, cloud service, database, SMS, siren control, or live warning behavior in this checkout. The project name and presentation describe the broader concept; they are not evidence of a deployed system.
 
+## Technology stack
+
+| Area | Verified status |
+|---|---|
+| Implemented simulator | Python 3.10+ and Python standard library; no third-party packages |
+| Input | Local JSON file with already-normalized factor values |
+| Tests | Python `unittest` |
+| Hardware tools | The project team reports Arduino IDE and ESP32 use; neither firmware source nor an Arduino build configuration is present here |
+| Other integrations | Satellite processing, ESP-NOW, ThingSpeak, Twilio, GSM, and offline alarm/logging are described in the presentation but are not implemented in this checkout |
+
 ## Architecture and implementation boundary
 
 ```mermaid
@@ -27,16 +37,40 @@ flowchart LR
     S2[Proposed Sentinel-2 NDVI] -.-> P
     D[Proposed DEM slope] -.-> P
     R[Proposed rainfall data] -.-> F
-    N[Proposed ESP32 sensor nodes<br/>moisture / tilt / weather] -. ESP-NOW concept .-> C[Proposed central ESP32]
+    N[Proposed ESP32 sensor nodes<br/>moisture / tilt / weather] -.-> C[Proposed central ESP32]
     P -. proposed context .-> F[Proposed data fusion]
     C -. proposed sensor data .-> F
-    F -. proposed .-> T[ThingSpeak / alert integrations]
-    T -. proposed .-> A[Twilio / local warning]
+    F -. proposed .-> T[Proposed ThingSpeak upload]
+    T -. proposed .-> A[Proposed Twilio alert]
+    C -. offline concept .-> L[Proposed local log / alarm / GSM]
     J[Local normalized JSON<br/>synthetic demo] --> M[Implemented Python<br/>weighted-score simulator]
     M --> O[Console score and band<br/>not an alert]
 ```
 
-Only the local JSON-to-score path is implemented. The satellite, ESP32, data-fusion, cloud, alert, and offline-warning nodes are proposed architecture. No Arduino code or hardware workflow can be built or uploaded from this repository.
+Solid arrows show the implemented JSON-to-score flow. Dashed arrows show the presentation's proposed satellite, ESP32, data-fusion, cloud, alert, and offline-warning concepts. The two paths are not connected in this repository. No Arduino code or hardware workflow can be built or uploaded from this checkout.
+
+The presentation names capacitive soil-moisture sensing, MPU6050 tilt/vibration, and DHT22 temperature/humidity for proposed ESP32 nodes using ESP-NOW. None of these components is connected to the Python simulator. The simulator does not convert raw sensor readings into risk factors; for example, MPU6050 readings are not an implemented deformation measurement.
+
+## Data flow and source map
+
+The implemented path is:
+
+1. `python -m landslide_monitoring` reads the bundled synthetic scenario; `--input` can select another local JSON file.
+2. `landslide_monitoring\__main__.py` checks the JSON structure and delegates factor validation.
+3. `landslide_monitoring\risk.py` validates the five normalized values, calculates the weighted score, and assigns a deterministic band.
+4. The CLI prints the factors, score, and band. It does not send an alert or communicate with hardware or external services.
+
+Key files:
+
+| File | Purpose |
+|---|---|
+| `landslide_monitoring\__main__.py` | CLI arguments, JSON loading, input-shape checks, and console output |
+| `landslide_monitoring\risk.py` | Factor validation, default weights, weighted score, and band boundaries |
+| `landslide_monitoring\__init__.py` | Public Python API exports |
+| `examples\demo_scenario.json` | Synthetic sample input; not field data |
+| `tests\test_risk.py` | Score, weight, validation, and boundary tests |
+| `tests\test_cli.py` | CLI success and invalid-input behavior tests |
+| `Landslide_Monitoring_System_v6.pptx` | Project presentation describing the broader proposed system |
 
 ## Risk score and boundaries
 
@@ -55,9 +89,11 @@ These are illustrative software defaults, not calibrated or validated weights.
 
 An exact threshold belongs to the higher band. Labels are display categories, not probabilities, validated hazard levels, or warning thresholds. The simulator does not convert raw sensor readings into risk factors.
 
-The presentation proposes soil-moisture sensing, MPU6050 tilt/vibration, DHT22 temperature/humidity, ESP32 nodes, and ESP-NOW. None of those components is connected to this code. In particular, MPU6050 readings are not an implemented deformation measurement, and the simulator has no model for sensor freshness, calibration, or missing-data recovery.
+## Configuration
 
-## Run the simulator
+The CLI has one option, `--input`; otherwise it loads `examples\demo_scenario.json`. The JSON must contain a non-empty `scenario`, a non-empty `source`, and exactly five normalized factors. The default weights are defined in `landslide_monitoring\risk.py`. The Python API accepts a custom complete weight mapping that sums to 1, but the CLI has no weight or hardware configuration options. There are no configuration files for pins, credentials, networks, or external services.
+
+## Setup and run
 
 Requires Python 3.10 or later; there are no third-party dependencies. From the repository root:
 
