@@ -1,104 +1,109 @@
-# Hybrid Satellite and IoT-Based Landslide Monitoring and Early Warning System
+# Hybrid Satellite and IoT Landslide Monitoring
 
-> **Prototype / simulation only.** This repository implements a local, deterministic weighted-score demonstration using synthetic, already-normalized inputs. It does not connect to sensors or satellite services, issue alerts, or provide a validated landslide prediction or public warning system.
+A prototype exploring how broad-area terrain context and local ground observations could support landslide monitoring. This repository contains a small, runnable Python risk-score simulator; it is not a deployed early-warning system.
 
-## Problem and intended use
+> **Safety and implementation status:** The project team reports using Arduino IDE and ESP32. However, this checkout contains no Arduino sketch or ESP32 firmware source, and no hardware validation evidence. It also contains no satellite processing, sensor integration, cloud upload, or alerting implementation. Do not use the simulator for evacuation, public-safety, engineering, or land-use decisions.
 
-Landslide monitoring can combine slow-changing terrain context with local observations. The presentation proposes Sentinel-1 deformation context, Sentinel-2 vegetation indices, a DEM-derived slope layer, rainfall, and ground sensor nodes. This repository turns the presentation's five-factor weighted formula into a small, runnable prototype so its assumptions and threshold behavior can be inspected and tested.
+## Project presentation
 
-The prototype is intended for software demonstration and discussion of system design only. It is not suitable for operational monitoring, evacuation, public-safety, land-use, or engineering decisions.
+The presentation describes the intended hybrid satellite + IoT design, including proposed Sentinel-1/2, DEM and rainfall context; ESP32 sensor nodes; data fusion; risk categories; online alerts; and offline fallback concepts. These are design proposals, not capabilities demonstrated by the code in this repository.
+
+- [Landslide Monitoring System presentation](Landslide_Monitoring_System_v6.pptx)
 
 ## What is implemented
 
 - A dependency-free Python command-line simulator that loads local JSON input.
-- A transparent five-factor weighted sum and the presentation's four risk bands.
-- Strict validation: all factors must be present, finite, numeric, and between 0 and 1; invalid or missing inputs produce an error and no score.
-- A clearly labeled synthetic demo scenario and focused unit/CLI tests.
+- A transparent five-factor weighted sum and four deterministic score bands.
+- Strict input validation: all factors must be present, finite numeric values from 0 to 1; invalid or missing values return an error rather than a score.
+- A labeled synthetic example and unit/CLI tests.
 
-There is no firmware, hardware integration, satellite processing, cloud upload, database, SMS, siren control, or live warning behavior in this MVP. The project name reflects the proposed concept, not a deployed system.
+There is no firmware, hardware integration, satellite processing, cloud service, database, SMS, siren control, or live warning behavior in this checkout. The project name and presentation describe the broader concept; they are not evidence of a deployed system.
 
-## Proposed architecture and current implementation boundary
+## Technology stack
+
+| Area | Verified status |
+|---|---|
+| Implemented simulator | Python 3.10+ and Python standard library; no third-party packages |
+| Input | Local JSON file with already-normalized factor values |
+| Tests | Python `unittest` |
+| Hardware tools | The project team reports Arduino IDE and ESP32 use; neither firmware source nor an Arduino build configuration is present here |
+| Other integrations | Satellite processing, ESP-NOW, ThingSpeak, Twilio, GSM, and offline alarm/logging are described in the presentation but are not implemented in this checkout |
+
+## Architecture and implementation boundary
 
 ```mermaid
 flowchart LR
-    S1[Sentinel-1 InSAR<br/>repeat-pass context] --> P[Proposed Python<br/>satellite processor]
-    S2[Sentinel-2 NDVI<br/>B8 / B4] --> P
-    D[DEM slope] --> P
-    R[Rainfall observation] --> C
-    N[Proposed ESP32 ground nodes<br/>moisture / tilt / weather] -->|ESP-NOW| C[Proposed central ESP32]
-    P -. proposed upload .-> T[ThingSpeak]
-    C -. proposed upload .-> T
-    T -. online SMS concept .-> SMS[Twilio]
-    N -. offline concept .-> RP[Local Raspberry Pi<br/>database / logs]
-    RP -. proposed local outputs .-> A[Buzzer / LEDs / display]
-    J[Local normalized JSON<br/>synthetic demo] --> M[Implemented local<br/>weighted-score simulator]
+    S1[Proposed Sentinel-1 InSAR] -.-> P[Proposed satellite processing]
+    S2[Proposed Sentinel-2 NDVI] -.-> P
+    D[Proposed DEM slope] -.-> P
+    R[Proposed rainfall data] -.-> F
+    N[Proposed ESP32 sensor nodes<br/>moisture / tilt / weather] -.-> C[Proposed central ESP32]
+    P -. proposed context .-> F[Proposed data fusion]
+    C -. proposed sensor data .-> F
+    F -. proposed .-> T[Proposed ThingSpeak upload]
+    T -. proposed .-> A[Proposed Twilio alert]
+    C -. offline concept .-> L[Proposed local log / alarm / GSM]
+    J[Local normalized JSON<br/>synthetic demo] --> M[Implemented Python<br/>weighted-score simulator]
     M --> O[Console score and band<br/>not an alert]
 ```
 
-Only the local JSON-to-score path is implemented. Every other node in the diagram is a proposal from the presentation, not a claim about working hardware or services. The deck's satellite context is not real-time: Sentinel-1 repeat passes are described as roughly 6–12 days apart, and Sentinel-2 optical observations can be limited by clouds. Those intervals and limitations do not become live measurements in this simulator.
+Solid arrows show the implemented JSON-to-score flow. Dashed arrows show the presentation's proposed satellite, ESP32, data-fusion, cloud, alert, and offline-warning concepts. The two paths are not connected in this repository. No Arduino code or hardware workflow can be built or uploaded from this checkout.
 
-## Formula, weights, and band boundaries
+The presentation names capacitive soil-moisture sensing, MPU6050 tilt/vibration, and DHT22 temperature/humidity for proposed ESP32 nodes using ESP-NOW. None of these components is connected to the Python simulator. The simulator does not convert raw sensor readings into risk factors; for example, MPU6050 readings are not an implemented deformation measurement.
 
-For normalized factor values \(x_i \in [0,1]\), the score is:
+## Data flow and source map
 
-`score = W1*deformation + W2*soil_moisture + W3*slope + W4*rainfall + W5*vegetation_change`
+The implemented path is:
 
-The prototype defaults are **illustrative software choices only**:
+1. `python -m landslide_monitoring` reads the bundled synthetic scenario; `--input` can select another local JSON file.
+2. `landslide_monitoring\__main__.py` checks the JSON structure and delegates factor validation.
+3. `landslide_monitoring\risk.py` validates the five normalized values, calculates the weighted score, and assigns a deterministic band.
+4. The CLI prints the factors, score, and band. It does not send an alert or communicate with hardware or external services.
 
-| Factor | Default weight |
-|---|---:|
-| Deformation | 0.30 |
-| Soil moisture | 0.25 |
-| Slope | 0.15 |
-| Rainfall | 0.20 |
-| Vegetation change | 0.10 |
-| **Total** | **1.00** |
+Key files:
 
-These weights are not provided as calibrated values by the presentation and have not been fitted or validated against field observations. Do not interpret them as scientifically established importance values.
+| File | Purpose |
+|---|---|
+| `landslide_monitoring\__main__.py` | CLI arguments, JSON loading, input-shape checks, and console output |
+| `landslide_monitoring\risk.py` | Factor validation, default weights, weighted score, and band boundaries |
+| `landslide_monitoring\__init__.py` | Public Python API exports |
+| `examples\demo_scenario.json` | Synthetic sample input; not field data |
+| `tests\test_risk.py` | Score, weight, validation, and boundary tests |
+| `tests\test_cli.py` | CLI success and invalid-input behavior tests |
+| `Landslide_Monitoring_System_v6.pptx` | Project presentation describing the broader proposed system |
 
-The presentation's percentage bands are implemented with a deterministic boundary convention: an exact boundary belongs to the higher band.
+## Risk score and boundaries
+
+For normalized input factors in `[0, 1]`, the simulator calculates:
+
+`score = 0.30*deformation + 0.25*soil_moisture + 0.15*slope + 0.20*rainfall + 0.10*vegetation_change`
+
+These are illustrative software defaults, not calibrated or validated weights.
 
 | Score | Prototype band |
 |---|---|
-| `0 <= score < 30%` | LOW |
-| `30% <= score < 60%` | MODERATE |
-| `60% <= score < 80%` | HIGH |
-| `80% <= score <= 100%` | CRITICAL |
+| `0 <= score < 0.30` | LOW |
+| `0.30 <= score < 0.60` | MODERATE |
+| `0.60 <= score < 0.80` | HIGH |
+| `0.80 <= score <= 1.00` | CRITICAL |
 
-Band labels are display categories, **not calibrated probabilities, hazard levels, or warning thresholds**. Any operational thresholds and weights would require site-specific expert review, ground-truth data, calibration, validation, and an authorized warning protocol.
+An exact threshold belongs to the higher band. Labels are display categories, not probabilities, validated hazard levels, or warning thresholds. The simulator does not convert raw sensor readings into risk factors.
 
-## Input and sensor assumptions
+## Configuration
 
-Run the simulator with a JSON file containing a scenario name, a description of its source, and exactly five normalized factors. See [`examples/demo_scenario.json`](examples/demo_scenario.json). Each factor is a **risk indicator**, not a raw physical reading:
-
-- `deformation`: could eventually use validated Sentinel-1 InSAR context; repeat-pass observations are not real-time, and vegetation can limit InSAR quality.
-- `soil_moisture`: could eventually use a calibrated capacitive soil-moisture sensor. The prototype does not convert ADC counts or moisture percentages into this factor.
-- `slope`: could eventually use a DEM-derived slope layer. Slope is primarily terrain context and is not a changing sensor measurement.
-- `rainfall`: could eventually use a validated local gauge or other suitable rainfall source. No mm-to-risk conversion is implemented.
-- `vegetation_change`: could eventually use a carefully quality-controlled Sentinel-2 NDVI time series calculated from bands B8 and B4. Cloud contamination and seasonal variation matter; an NDVI decrease alone does not establish landslide activity.
-
-The proposed ground-node hardware also includes an MPU6050 for tilt/vibration and a DHT22 for temperature/humidity, with ESP32 nodes sending data to a central ESP32 via ESP-NOW. Those readings are **not extra weighted factors** in the current formula and are not ingested by this code. In particular, mapping MPU6050 readings to the deformation factor would need a defined measurement model and field validation. The slide's central Raspberry Pi/local database, cached satellite context, SD logging, buzzer/siren, LEDs/display, optional GSM SMS, ThingSpeak upload, and online Twilio SMS are design proposals only.
-
-The normalized demo values are synthetic. Replace them only with traceable, quality-controlled values and a documented normalization method; do not silently substitute raw sensor values or fill missing data with zero. This program rejects incomplete factors and does not model sensor age, quality flags, connectivity, or stale satellite context.
+The CLI has one option, `--input`; otherwise it loads `examples\demo_scenario.json`. The JSON must contain a non-empty `scenario`, a non-empty `source`, and exactly five normalized factors. The default weights are defined in `landslide_monitoring\risk.py`. The Python API accepts a custom complete weight mapping that sums to 1, but the CLI has no weight or hardware configuration options. There are no configuration files for pins, credentials, networks, or external services.
 
 ## Setup and run
 
-Requires Python 3.10 or later; there are no third-party dependencies.
-
-From the repository root:
+Requires Python 3.10 or later; there are no third-party dependencies. From the repository root:
 
 ```powershell
 python --version
 python -m landslide_monitoring
+python -m landslide_monitoring --input examples\demo_scenario.json
 ```
 
-The default command loads the synthetic example. To use another local scenario:
-
-```powershell
-python -m landslide_monitoring --input path\to\scenario.json
-```
-
-Example input shape:
+The default input is the synthetic example. To use another scenario, provide a JSON object with a name, source description, and exactly five normalized factors:
 
 ```json
 {
@@ -126,21 +131,13 @@ python -m unittest discover -s tests -v
 
 Tests cover the weighted score, exact band boundaries, invalid weights and inputs, and CLI behavior for valid and incomplete local data.
 
-## Safety boundaries and limitations
+## Limitations and future work
 
 - **Not an early-warning system.** The score is a software demonstration, not a prediction, probability, alert, or decision recommendation.
-- **No hardware or field validation.** Sensor models, placement, calibration, sampling, normalization, communications, and failover are unverified assumptions from the proposed design.
-- **No satellite processing.** No Sentinel data, InSAR displacement, NDVI, DEM, rainfall feed, or geospatial quality control is fetched or calculated.
-- **No alert path.** The simulator has no internet calls, Twilio, GSM, ThingSpeak, buzzer, siren, or automatic action.
-- **Incomplete hazard model.** The weighted sum does not capture interactions, uncertainty, temporal trends, local geology, rainfall duration/intensity, or consequences. A normalized score must not be read as a likelihood.
-- **No missing-data or freshness model.** Missing factors stop scoring; stale inputs are not detected. Production use would need provenance, timestamps, quality checks, secure storage, and explicit degraded/offline behavior.
+- **No firmware or hardware evidence in this repository.** Although the project team reports Arduino IDE/ESP32 use, the checkout does not include that firmware source or hardware validation results. Sensor models, placement, calibration, sampling, communications, and failover cannot be verified here.
+- **No satellite processing.** No Sentinel data, InSAR displacement, NDVI, DEM, rainfall feed, or geospatial quality control is fetched or calculated. Satellite revisit intervals and weather-related limitations remain design considerations.
+- **Unvalidated score.** The weighted sum does not capture uncertainty, temporal trends, local geology, rainfall duration/intensity, or consequences. Inputs and weights have not been calibrated against field observations.
+- **No alerts or offline behavior.** The simulator has no internet calls, ThingSpeak, Twilio, GSM, SD logging, local database, buzzer, siren, or automatic action.
 - **Human and institutional oversight required.** Any real warning capability requires qualified geotechnical and disaster-management review, site-specific validation, approved thresholds, redundancy, fail-safe procedures, and authorized communications.
 
-## Roadmap
-
-1. Define site-specific data contracts, units, provenance, timestamps, uncertainty, and quality/freshness handling.
-2. Obtain qualified review and field datasets; specify and validate factor normalization, weights, thresholds, and performance measures before considering operational use.
-3. Build isolated sensor adapters for ESP32/ESP-NOW and the proposed sensor models, with calibration procedures and hardware-in-the-loop tests.
-4. Add offline persistence and replayable event logs on a local gateway; demonstrate disconnection and recovery without claiming warning availability.
-5. Add independently tested Sentinel-1, Sentinel-2, DEM, and rainfall ingestion with product-quality metadata and appropriate temporal limits.
-6. Only after governance and validation, evaluate alert integrations with explicit authorization, audit logs, human review, and tested fail-safe behavior.
+Future work could add documented firmware and hardware test procedures, define validated sensor/data contracts, and separately develop satellite ingestion and alert pathways. Any operational claim would require reproducible field evidence and independent review.
